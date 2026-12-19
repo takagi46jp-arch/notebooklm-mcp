@@ -254,6 +254,79 @@ async def ask_question(notebook_title: str, question: str) -> str:
 
 
 @mcp.tool()
+async def add_source_url(notebook_url: str, source_url: str) -> str:
+    """
+    Add a website URL as a source to a NotebookLM notebook.
+
+    Args:
+        notebook_url: Full URL of the notebook, e.g. https://notebooklm.google.com/notebook/xxxx
+        source_url: The website URL to add as a source.
+    """
+    page = await _get_page()
+
+    try:
+        await page.goto(notebook_url)
+        await page.wait_for_load_state("networkidle", timeout=30000)
+
+        if not await _is_authenticated(page):
+            return "Not authenticated. Run the authenticate tool first."
+
+        # Click the "Add source" / "+" button in the Sources panel
+        add_btn = page.get_by_role("button", name="Add source").first
+        if not await add_btn.is_visible(timeout=5000):
+            # Fallback: look for a button with a "+" icon near "Sources"
+            add_btn = page.locator("button[aria-label*='Add']").first
+        await add_btn.click()
+        await asyncio.sleep(1)
+
+        # In the dialog, click "Website" / "Link" option
+        for label in ["Website", "Link", "ウェブサイト", "リンク"]:
+            btn = page.get_by_text(label, exact=True).first
+            if await btn.is_visible(timeout=2000):
+                await btn.click()
+                break
+        await asyncio.sleep(1)
+
+        # Fill in the URL input
+        url_input = page.get_by_role("textbox").first
+        await url_input.click()
+        await url_input.fill(source_url)
+        await asyncio.sleep(0.5)
+
+        # Click Insert / Add / 挿入
+        for label in ["Insert", "Add", "挿入", "追加"]:
+            btn = page.get_by_role("button", name=label).first
+            if await btn.is_visible(timeout=2000):
+                await btn.click()
+                break
+        await asyncio.sleep(2)
+
+        return f"Added source: {source_url}"
+
+    except Exception as e:
+        return f"Error adding source {source_url}: {e}"
+    finally:
+        await page.close()
+
+
+@mcp.tool()
+async def add_source_urls(notebook_url: str, source_urls: list[str]) -> str:
+    """
+    Add multiple website URLs as sources to a NotebookLM notebook.
+
+    Args:
+        notebook_url: Full URL of the notebook.
+        source_urls: List of website URLs to add as sources.
+    """
+    results = []
+    for url in source_urls:
+        result = await add_source_url(notebook_url, url)
+        results.append(result)
+        await asyncio.sleep(1)
+    return "\n".join(results)
+
+
+@mcp.tool()
 async def get_page_text(notebook_title: str = "") -> str:
     """
     Get the visible text of the NotebookLM page (home or a specific notebook).
